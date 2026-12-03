@@ -1,28 +1,52 @@
 # Code Explanation: `module_11/io.rs`
 
-**Source file:** `src-tauri/src/modules/module_11/io.rs` (63 lines; logic lines 1–44, tests lines 46–63)  
-**Purity:** **100% Impure** — deliberately isolates all non-deterministic clock reads (`Utc::now()`) and filesystem writes (`create_dir_all`, `fs::write`) so the pure core never touches them.
+**Source file:** `src-tauri/src/modules/module_11/io.rs` (63 lines; production code lines 1–44, tests lines 46–63)  
+**Folder classification:** **100% Impure** — isolates system clock reads and filesystem writes at the outer edge of Module 11.
 
 ---
 
-## Line-by-Line Walkthrough
+## Per-Function Breakdown
 
-### Lines 16–24 — `now_iso_utc()` & `now_file_stamp()`
-- **What they do:**
-  - `now_iso_utc()`: reads the system UTC clock and formats it as RFC 3339 with milliseconds (e.g. `2026-12-03T10:30:00.123Z`) for JSON snapshots and HTML report headers.
-  - `now_file_stamp()`: formats the current UTC clock as `YYYYMMDD-HHMMSS` for export filenames.
-- **Rust & Course Concepts:**
-  - **Week 1 (Pure vs Impure Functions):** Reading the system clock is **impure** because calling `now_iso_utc()` twice at different times returns different results (breaks referential transparency). Moving it here lets `build_dashboard_snapshot` and `render_report_html` stay 100% pure by accepting the timestamp as `&str`.
+### `now_iso_utc` (Lines 17–19)
+- **Purity:** Function `now_iso_utc` is **IMPURE** because it reads the operating system's wall clock (`Utc::now()`): calling it twice with identical inputs (no arguments) returns two different strings, violating referential transparency.
+- **Side Effects:** Reads external system clock state.
+- **Ownership & Borrowing:** Takes no parameters; allocates and returns an owned `String` (e.g. `"2026-12-03T10:30:00.123Z"`).
+- **Lifetime:** N/A (returns owned `String`).
+- **Concepts:** Week 1 (Pure vs Impure — why time is impure).
+- **Pseudocode:**
+  ```text
+  FUNCTION now_iso_utc() -> String:   // IMPURE (system clock)
+    RETURN format_rfc3339_millis(SYSTEM_CLOCK_UTC_NOW())
+  ```
 
-### Lines 26–44 — `pub fn write_timestamped_file(dir: &Path, stem: &str, extension: &str, content: &str) -> Result<PathBuf, Module11Error>`
-- **What it does:** Replaces 4 duplicated blocks across `exports.rs` (3x) and `report.rs` (1x):
-  1. Ensures `dir` exists (`fs::create_dir_all(dir)`).
-  2. Computes the filename via the pure `build_export_filename(stem, &now_file_stamp(), extension)` and joins it onto `dir`.
-  3. Writes `content` to disk (`fs::write(&path, content)`).
-  4. Returns `Ok(path)` with the written file's `PathBuf`.
-- **Rust & Course Concepts:**
-  - **Week 7 (Ownership & Borrowing: `&Path` vs `PathBuf`) / Rust Book Ch. 4.2:** Just like `&str` vs `String`, `&Path` is a borrowed path slice (zero allocation to pass in) and `PathBuf` is an owned heap-allocated path returned to the caller.
-  - **Week 10 (Functional Error Handling: `Result`, `map_err`, `?`) / Rust Book Ch. 9.2:** Each `std::io::Error` is wrapped into `Module11Error::Io { context, source }` with a static context label (`"cannot create export dir"` / `"cannot write export file"`) and propagated with `?`.
+### `now_file_stamp` (Lines 22–24)
+- **Purity:** Function `now_file_stamp` is **IMPURE** because it reads the external system clock (`Utc::now()`), returning a different timestamp every second.
+- **Side Effects:** Reads external system clock state.
+- **Ownership & Borrowing:** Takes no parameters; returns an owned `String` (`YYYYMMDD-HHMMSS`).
+- **Lifetime:** N/A (returns owned `String`).
+- **Concepts:** Week 1 (Pure vs Impure).
+- **Pseudocode:**
+  ```text
+  FUNCTION now_file_stamp() -> String:   // IMPURE (system clock)
+    RETURN format_YYYYMMDD_HHMMSS(SYSTEM_CLOCK_UTC_NOW())
+  ```
 
-### Lines 46–63 — `#[cfg(test)] mod tests`
-- **What it does:** Uses `tempfile::tempdir()` to verify that `write_timestamped_file` creates a missing subdirectory, applies the `{stem}_` prefix, and writes the exact content to disk without polluting the repo.
+### `write_timestamped_file` (Lines 28–44)
+- **Purity:** Function `write_timestamped_file` is **IMPURE** because it creates directories on disk, reads the system clock (`now_file_stamp()`), and writes a file to the filesystem — all external side effects that can fail with I/O errors.
+- **Side Effects:**
+  1. Mutates the filesystem (`fs::create_dir_all(dir)`).
+  2. Reads the system clock (`now_file_stamp()`).
+  3. Creates/overwrites a file on disk (`fs::write(&path, content)`).
+- **Ownership & Borrowing:** Borrows `dir: &Path`, `stem: &str`, `extension: &str`, `content: &str` immutably (zero cloning of inputs); returns an owned `Result<PathBuf, Module11Error>`.
+- **Lifetime:** All 4 borrowed slices end on return; returned `PathBuf` is owned on the heap.
+- **Concepts:** Week 7 (`&Path` vs `PathBuf` borrowing), Week 10 (`Result`, `map_err`, `?`, `Module11Error::Io`); Rust Book Ch. 4.2 & Ch. 9.2.
+- **Pseudocode:**
+  ```text
+  FUNCTION write_timestamped_file(BORROW dir, BORROW stem, BORROW ext, BORROW content) -> Result<PathBuf, Module11Error>:
+    // IMPURE: filesystem + clock
+    create_dir_all(dir)      OR RETURN Err(Io("cannot create export dir"))
+    filename = build_export_filename(stem, now_file_stamp(), ext)
+    path = dir.join(filename)
+    write_file(path, content) OR RETURN Err(Io("cannot write export file"))
+    RETURN Ok(path)
+  ```

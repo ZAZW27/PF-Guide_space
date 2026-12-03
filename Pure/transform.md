@@ -1,79 +1,169 @@
 # Code Explanation: `module_11/transform.rs`
 
-**Source file:** `src-tauri/src/modules/module_11/transform.rs` (275 lines; logic lines 1–147, unit tests lines 149–275)  
-**Purity:** **100% Pure** — every function is deterministic, has zero side effects, uses zero `mut` variables, and never touches the database, filesystem, or clock.
+**Source file:** `src-tauri/src/modules/module_11/transform.rs` (275 lines; production code lines 1–147, unit tests lines 149–275)  
+**Folder classification:** **100% Pure** — every single function is pure, has zero `mut` variables, zero side effects, and zero I/O.
 
 ---
 
-## Line-by-Line Walkthrough
+## Constants (Lines 19–23)
+- `SQUARE_METRES_PER_HECTARE = 10_000.0`, `MIN_RESULT_LIMIT = 1`, `MAX_RESULT_LIMIT = 500` — compile-time immutable constants (Rust Book Ch. 3.1).
 
-### Lines 18–23 — Module Constants
-- **What it does:** Defines `SQUARE_METRES_PER_HECTARE = 10_000.0`, `MIN_RESULT_LIMIT = 1`, and `MAX_RESULT_LIMIT = 500`.
-- **Rust & Course Concepts:**
-  - **Rust Book Ch. 3.1 (Constants):** `const` values are always immutable, must have explicit types, and are inlined at compile time (zero runtime memory overhead).
+---
 
-### Lines 25–28 — `pub fn m2_to_hectares(area_m2: f64) -> f64`
-- **What it does:** Converts square metres to hectares (`area_m2 / 10_000.0`).
-- **Rust & Course Concepts:**
-  - **Week 1 (Pure Function & Referential Transparency):** Same `f64` input always yields the same `f64` output.
-  - **Week 7 (`Copy` types / Rust Book Ch. 3.3):** Expression-based return (no semicolon, no `return` keyword). `f64` is `Copy` on the stack.
+## Per-Function Breakdown
 
-### Lines 30–33 — `pub fn clamp_result_limit(limit: usize) -> usize`
-- **What it does:** Forces any requested row limit into `1..=500` using `usize::clamp`.
-- **Rust & Course Concepts:**
-  - **Week 1 (Immutability):** Returns a new clamped `usize` without mutating the caller's variable.
+### `m2_to_hectares` (Lines 26–28)
+- **Purity:** Function `m2_to_hectares` is **PURE** because it only divides `area_m2` by a constant (`10_000.0`); the same number always gives the same result.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** `area_m2: f64` is `Copy` (copied on the stack, zero heap allocation).
+- **Lifetime:** N/A (stack primitive `f64`).
+- **Concepts:** Week 1 (Pure Function, Referential Transparency), Week 7 (`Copy` types); Rust Book Ch. 3.3 & Ch. 4.1.
+- **Pseudocode:**
+  ```text
+  FUNCTION m2_to_hectares(area_m2) -> float:
+    RETURN area_m2 / 10000.0
+  ```
 
-### Lines 35–41 — `pub fn extract_filename(path: &str) -> &str`
-- **What it does:** Splits `path` from the right on either `'/'` (Linux/macOS) or `'\\'` (Windows) via `rsplit`, takes the first piece (`.next()`), and falls back to `path` if empty.
-- **Rust & Course Concepts:**
-  - **Week 7 (String Slices & Borrowing) / Rust Book Ch. 4.3:** Takes `&str` and returns a sub-slice `&str` pointing into the **exact same bytes** — zero heap allocation!
-  - **Week 11 (Conceptual Lifetimes) / Rust Book Ch. 10.3 (Lifetime Elision Rule 2):** The compiler automatically infers `fn extract_filename<'a>(path: &'a str) -> &'a str`. This guarantees the returned filename slice cannot outlive `path` (no dangling pointer possible).
-  - **Week 10 (`Option`) / Rust Book Ch. 6.1:** `.next()` returns `Option<&str>`; `.unwrap_or(path)` safely handles `None` without panicking.
+### `clamp_result_limit` (Lines 31–33)
+- **Purity:** Function `clamp_result_limit` is **PURE** because it clamps `limit` into `1..=500` and returns a new `usize` without changing any external state.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** `limit: usize` is `Copy` on the stack.
+- **Lifetime:** N/A (stack primitive `usize`).
+- **Concepts:** Week 1 (Pure Function, Immutability); Rust Book Ch. 3.2.
+- **Pseudocode:**
+  ```text
+  FUNCTION clamp_result_limit(limit) -> int:
+    IF limit < 1   THEN RETURN 1
+    IF limit > 500 THEN RETURN 500
+    RETURN limit
+  ```
 
-### Lines 43–58 — `pub fn format_metric_value(value: Option<f64>, unit: Option<&str>, text_value: Option<&str>) -> String`
-- **What it does:** Single source of truth for displaying a metric:
-  - `(Some(number), _)` → `"{number:.4}"` if unit is empty/None, or `"{number:.4} {unit}"` if unit is present.
-  - `(None, Some(text))` → `text.to_string()`.
-  - `(None, None)` → empty `String::new()`.
-- **Rust & Course Concepts:**
-  - **Week 10 (Pattern Matching on Tuples & `Option`) / Rust Book Ch. 6.2:** Exhaustive `match (value, text_value)` guarantees every combination is handled at compile time.
-  - **Week 7 (Borrowing):** Accepts `Option<&str>` instead of `Option<String>` so callers don't have to clone strings just to format them.
+### `extract_filename` (Lines 39–41)
+- **Purity:** Function `extract_filename` is **PURE** because it only inspects the characters of `path` and returns a sub-slice; the same path always yields the same filename.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `path: &str` immutably and returns a borrowed `&str` slice pointing inside `path` — **zero heap allocation**.
+- **Lifetime:** Implicit elided lifetime `'a`: `fn extract_filename<'a>(path: &'a str) -> &'a str`. The returned `&str` borrows from `path` and cannot outlive `path` (prevents dangling references at compile time).
+- **Concepts:** Week 7 (String Slices & Borrowing), Week 10 (`Option::unwrap_or`), Week 11 (Conceptual Lifetimes / Lifetime Elision); Rust Book Ch. 4.3 & Ch. 10.3.
+- **Pseudocode:**
+  ```text
+  FUNCTION extract_filename(BORROW path) -> BORROWED slice of path:
+    parts = split path from the right on '/' or '\'
+    RETURN first part from the right, OR path if empty
+  ```
 
-### Lines 60–64 — `pub fn format_signed_delta(delta: f64) -> String`
-- **What it does:** Formats a delta with an explicit `+` for `delta >= 0.0` and two decimal places (`+12.35`, `-5.60`).
-- **Rust & Course Concepts:**
-  - **Rust Book Ch. 3.5 (`if` as an Expression):** `let sign = if delta >= 0.0 { "+" } else { "" };` binds an immutable `&'static str`.
+### `format_metric_value` (Lines 45–58)
+- **Purity:** Function `format_metric_value` is **PURE** because it only pattern-matches its 3 inputs and constructs a new formatted `String`.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** `value: Option<f64>` is `Copy`; `unit: Option<&str>` and `text_value: Option<&str>` are **borrowed** (no cloning needed by caller). Returns a newly owned `String`.
+- **Lifetime:** Input borrows live only during this call; returned `String` is owned.
+- **Concepts:** Week 10 (Exhaustive `match` on tuples & `Option`), Week 7 (Borrowing); Rust Book Ch. 6.2.
+- **Pseudocode:**
+  ```text
+  FUNCTION format_metric_value(value, BORROW unit, BORROW text_value) -> String:
+    MATCH (value, text_value):
+      (Some(num), _):
+        IF unit is empty or None -> RETURN "{num:.4}"
+        ELSE                     -> RETURN "{num:.4} {unit}"
+      (None, Some(text)) -> RETURN copy of text
+      (None, None)       -> RETURN ""
+  ```
 
-### Lines 66–75 — `pub fn parse_metric_value(value: &Value) -> Option<(Option<f64>, Option<String>)>`
-- **What it does:** Converts a `serde_json::Value` into `(numeric_value, text_value)` for numbers, strings, and booleans (`true` → `(Some(1.0), Some("true"))`), and returns `None` for unsupported JSON types (arrays, objects, null).
-- **Rust & Course Concepts:**
-  - **Week 10 (`match` & `Option`) / Rust Book Ch. 6.2:** Replacing an imperative `continue` in a loop with `Option` lets this function plug directly into `.filter_map()`.
-  - **Week 7 (Borrowing):** Borrows `&Value` immutably; `*flag` dereferences `&bool` (`bool` is `Copy`), and `f64::from(u8::from(*flag))` avoids lossy `as` casts.
+### `format_signed_delta` (Lines 61–64)
+- **Purity:** Function `format_signed_delta` is **PURE** because it deterministically prepends `"+"` for non-negative deltas and formats to 2 decimal places.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** `delta: f64` is `Copy`; `sign` is an immutable `&'static str`; returns an owned `String`.
+- **Lifetime:** `sign` has `'static` lifetime; returned `String` is owned.
+- **Concepts:** Week 1 (Pure Function, Immutability); Rust Book Ch. 3.5 (`if` expression).
+- **Pseudocode:**
+  ```text
+  FUNCTION format_signed_delta(delta) -> String:
+    sign = IF delta >= 0.0 THEN "+" ELSE ""
+    RETURN "{sign}{delta:.2}"
+  ```
 
-### Lines 77–102 — `pub fn flatten_plugin_run(run: &RawPluginRun) -> Vec<PluginResultRow>`
-- **What it does:** Parses `run.metrics_json` into a JSON object and transforms each supported `(metric, value)` entry into a `PluginResultRow`, attaching its `default_unit(metric)`. Malformed JSON safely yields an empty `Vec`.
-- **Rust & Course Concepts:**
-  - **Week 9 (Closures & Iterators: `iter`, `filter_map`, `map`, `collect`) / Rust Book Ch. 13.1 & 13.2:** Replaces the old nested `for` loop + `let mut rows = Vec::new(); rows.push(...)` with a pure declarative pipeline.
-  - **Week 10 (Functional `Option`/`Result` Combinators):** `.ok()` converts `Result<Value, Error>` to `Option<Value>`; `.as_ref().and_then(Value::as_object)` chains fallible steps without nested `if let` pyramids; `.unwrap_or_default()` returns an empty `Vec` on `None`.
-  - **Week 7 (Ownership & Cloning):** Because one `RawPluginRun` produces *multiple* `PluginResultRow`s, each row needs its own owned `image_id`, `file_path`, `plugin_id`, and `created_at` (`.clone()`).
+### `parse_metric_value` (Lines 68–75)
+- **Purity:** Function `parse_metric_value` is **PURE** because it maps one JSON `Value` to `Option<(Option<f64>, Option<String>)>` with no side effects.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `value: &Value` immutably; only clones/allocates a `String` for `Value::String` or `Value::Bool`.
+- **Lifetime:** `&Value` borrow ends when the function returns; returned `Option` owns its inner values.
+- **Concepts:** Week 10 (`match`, `Option`), Week 7 (Borrowing & Dereferencing `*flag`); Rust Book Ch. 6.1 & Ch. 6.2.
+- **Pseudocode:**
+  ```text
+  FUNCTION parse_metric_value(BORROW json_val) -> Option<(Option<float>, Option<String>)>:
+    MATCH json_val:
+      Number(n) -> RETURN Some((n as float, None))
+      String(s) -> RETURN Some((None, Some(copy of s)))
+      Bool(b)   -> RETURN Some((Some(1.0 if b else 0.0), Some("true"/"false")))
+      other     -> RETURN None   // skip arrays, objects, null
+  ```
 
-### Lines 104–112 — `pub fn flatten_plugin_runs(runs: &[RawPluginRun]) -> Vec<PluginResultRow>`
-- **What it does:** Flattens a slice of runs into one flat `Vec<PluginResultRow>` via `runs.iter().flat_map(flatten_plugin_run).collect()`.
-- **Rust & Course Concepts:**
-  - **Week 9 (Higher-Order Functions):** Passes `flatten_plugin_run` directly by name into `flat_map`.
-  - **Week 11 (Iterator Adapters) / Rust Book Ch. 13.2:** `flat_map` is lazy — it avoids allocating an intermediate `Vec<Vec<PluginResultRow>>`.
-  - **Week 12 (Rayon / Functional Concurrency):** As documented in lines 106–109, because `flatten_plugin_run` is pure and `RawPluginRun` is immutable (`Sync`), this is a clean seam for `rayon`'s `.par_iter()` if datasets ever grow huge; for ≤ 500 rows, sequential `.iter()` avoids thread-pool overhead.
+### `flatten_plugin_run` (Lines 79–102)
+- **Purity:** Function `flatten_plugin_run` is **PURE** because it parses `run.metrics_json` and builds a new `Vec<PluginResultRow>` using immutable iterator combinators; malformed JSON safely returns an empty `Vec`.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `run: &RawPluginRun` immutably. Clones `image_id`, `file_path`, `plugin_id`, `created_at` per metric because one run can produce multiple independent owned rows.
+- **Lifetime:** `&RawPluginRun` borrow ends on return; returned `Vec<PluginResultRow>` is fully owned.
+- **Concepts:** Week 9 (Closures, `iter`, `filter_map`, `map`, `collect`), Week 10 (`Result::ok`, `Option::and_then`, `unwrap_or_default`); Rust Book Ch. 13.1 & Ch. 13.2.
+- **Pseudocode:**
+  ```text
+  FUNCTION flatten_plugin_run(BORROW run) -> List<PluginResultRow>:
+    parsed = parse_json(run.metrics_json)   // None if invalid JSON
+    IF parsed is a JSON object map:
+      RETURN map.entries()
+        .filter_map((metric, val) =>
+          IF parse_metric_value(val) is Some((num, text)):
+            BUILD PluginResultRow(run fields + metric + default_unit(metric) + num + text)
+          ELSE:
+            SKIP
+        )
+        .collect()
+    ELSE:
+      RETURN []
+  ```
 
-### Lines 114–122 — `pub fn to_explorer_display_row(row: &PluginResultRow) -> (String, String, String, String)`
-- **What it does:** Converts a `PluginResultRow` into a 4-tuple `(filename, plugin_id, metric, formatted_value)` for the HTML report table.
-- **Rust & Course Concepts:**
-  - **Week 1 (Function Composition):** Composes `extract_filename` and `format_metric_value`.
+### `flatten_plugin_runs` (Lines 110–112)
+- **Purity:** Function `flatten_plugin_runs` is **PURE** because it composes `flatten_plugin_run` over an immutable slice via `flat_map`.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `runs: &[RawPluginRun]` immutably; returns a newly owned flat `Vec<PluginResultRow>`.
+- **Lifetime:** `&[RawPluginRun]` slice borrow ends on return.
+- **Concepts:** Week 9 (Higher-Order Functions, `flat_map`, `collect`), Week 11 (Lazy Iterator Adapters), Week 12 (Rayon parallelization seam noted in doc comment); Rust Book Ch. 13.2.
+- **Pseudocode:**
+  ```text
+  FUNCTION flatten_plugin_runs(BORROW runs) -> List<PluginResultRow>:
+    RETURN runs.iter().flat_map(flatten_plugin_run).collect()
+  ```
 
-### Lines 124–147 — `pub fn build_dashboard_from_parts(...) -> ProjectDashboard`
-- **What it does:** Assembles a `ProjectDashboard` from pre-fetched counts, aggregates, plugin usage, and latest comparison, converting `plot_area_m2` via `m2_to_hectares`.
-- **Rust & Course Concepts:**
-  - **Week 7 (Ownership & Move Semantics) / Rust Book Ch. 4.1:** `indicator_aggregates` and `plugins` are passed **by value (moved)**, so the `Vec` heap buffers move directly into `ProjectDashboard` with **zero deep copying**.
+### `to_explorer_display_row` (Lines 115–122)
+- **Purity:** Function `to_explorer_display_row` is **PURE** because it only composes two pure functions (`extract_filename` and `format_metric_value`) on a borrowed row.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `row: &PluginResultRow` immutably; returns an owned 4-tuple of `String`s.
+- **Lifetime:** `&PluginResultRow` borrow ends on return.
+- **Concepts:** Week 1 (Function Composition), Week 7 (Borrowing); Rust Book Ch. 4.2.
+- **Pseudocode:**
+  ```text
+  FUNCTION to_explorer_display_row(BORROW row) -> (String, String, String, String):
+    RETURN (
+      extract_filename(row.file_path),
+      row.plugin_id,
+      row.metric,
+      format_metric_value(row.value, row.unit, row.text_value)
+    )
+  ```
 
-### Lines 149–275 — `#[cfg(test)] mod tests`
-- **What it does:** 11 pure unit tests that run in milliseconds with **no SQLite and no filesystem** (testing conversions, clamping, Unix/Windows paths, formatting, JSON parsing, malformed JSON, flattening, and dashboard assembly).
-- **Rust Book Ch. 11.1 & 11.3:** `#[cfg(test)]` ensures test code is excluded from production release builds.
+### `build_dashboard_from_parts` (Lines 128–147)
+- **Purity:** Function `build_dashboard_from_parts` is **PURE** because it only assembles a `ProjectDashboard` from its arguments and converts `plot_area_m2` via `m2_to_hectares`.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `project_id: &str`; `counts: DashboardCounts` is `Copy`; `indicator_aggregates`, `plugins`, and `latest_comparison` are **moved in by value** (zero deep-copying of vectors!).
+- **Lifetime:** `&str` borrow ends on return; returned `ProjectDashboard` owns all fields.
+- **Concepts:** Week 7 (Ownership & Move Semantics), Week 1 (Pure Core Assembly); Rust Book Ch. 4.1.
+- **Pseudocode:**
+  ```text
+  FUNCTION build_dashboard_from_parts(BORROW project_id, counts, MOVE aggregates, MOVE plugins, MOVE latest_cmp) -> ProjectDashboard:
+    RETURN ProjectDashboard {
+      project_id: copy of project_id,
+      counts fields...,
+      plot_area_ha: m2_to_hectares(counts.plot_area_m2),
+      indicator_aggregates: MOVE aggregates,
+      plugins: MOVE plugins,
+      latest_comparison: MOVE latest_cmp
+    }
+  ```

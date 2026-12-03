@@ -1,62 +1,182 @@
 # Code Explanation: `module_11/report_render.rs`
 
-**Source file:** `src-tauri/src/modules/module_11/report_render.rs` (318 lines; logic lines 1–245, unit tests lines 247–318)  
-**Purity:** **100% Pure** — turns already-loaded domain structs into HTML/SVG strings or JSON values with zero `mut` variables and zero I/O.
+**Source file:** `src-tauri/src/modules/module_11/report_render.rs` (318 lines; production code lines 1–245, unit tests lines 247–318)  
+**Folder classification:** **100% Pure** — every function is deterministic, uses zero `mut` variables, and performs zero I/O.
 
 ---
 
-## Line-by-Line Walkthrough
+## Per-Function Breakdown
 
-### Lines 14–22 — `pub fn html_escape(value: &str) -> String`
-- **What it does:** Escapes HTML metacharacters (`&`, `<`, `>`, `"`, `'`) to prevent HTML injection/XSS in the generated report.
-- **Rust & Course Concepts:**
-  - **Week 1 (Immutability & Pure Function):** Each `.replace(...)` returns a new `String` without mutating `value`. `&` is replaced first so later entities (`&lt;`) are not double-escaped.
+### `html_escape` (Lines 15–22)
+- **Purity:** Function `html_escape` is **PURE** because it deterministically replaces HTML metacharacters (`&`, `<`, `>`, `"`, `'`) with entities and returns a new `String`.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `value: &str` immutably; returns an owned `String`.
+- **Lifetime:** `&str` borrow ends on return.
+- **Concepts:** Week 1 (Pure Function, Immutability); Rust Book Ch. 4.2 & Ch. 8.2.
+- **Pseudocode:**
+  ```text
+  FUNCTION html_escape(BORROW value) -> String:
+    RETURN value
+      .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+      .replace('"', "&quot;").replace("'", "&#39;")
+  ```
 
-### Lines 24–31 — `pub fn render_table_row(cells: &[String]) -> String`
-- **What it does:** Escapes every cell in `cells`, wraps each in `<td>...</td>`, and wraps the row in `<tr>...</tr>`. Eliminates 5 duplicated `<tr><td>...</td></tr>` loops.
-- **Rust & Course Concepts:**
-  - **Week 7 (Slice Borrowing `&[String]`) / Rust Book Ch. 4.3:** Borrows a slice of strings (works for `&Vec<String>` and fixed arrays `&[...]`).
-  - **Week 9 (`iter`, `map`, `collect`) / Rust Book Ch. 13.2:** `.collect()` builds the concatenated `String` directly from the iterator without a `mut` accumulator.
+### `render_table_row` (Lines 25–31)
+- **Purity:** Function `render_table_row` is **PURE** because it maps each cell through `html_escape` and wraps them in `<tr><td>...</td></tr>`.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `cells: &[String]` immutably; returns an owned `String`.
+- **Lifetime:** Slice borrow ends on return.
+- **Concepts:** Week 7 (Slice Borrowing), Week 9 (`iter`, `map`, `collect`); Rust Book Ch. 4.3 & Ch. 13.2.
+- **Pseudocode:**
+  ```text
+  FUNCTION render_table_row(BORROW cells) -> String:
+    tds = cells.iter().map(cell => "<td>" + html_escape(cell) + "</td>").collect()
+    RETURN "<tr>" + tds + "</tr>"
+  ```
 
-### Lines 33–61 — `pub fn render_bar_chart(items: &[(String, f64)]) -> String`
-- **What it does:** Renders inline SVG horizontal bars for indicator aggregates. If `items` is empty, returns a muted fallback paragraph. Otherwise computes `max` across all values (clamped to `f64::EPSILON` to avoid division by zero) and scales each bar width into `1.0..=240.0` px.
-- **Rust & Course Concepts:**
-  - **Week 9 (`map`, `fold`, `collect`) / Rust Book Ch. 13.2:**
-    `items.iter().map(|(_, value)| *value).fold(0.0_f64, f64::max)` finds the maximum value **immutably** using `fold` instead of a `let mut max = 0.0; for ...` loop!
-  - **Week 10 (Pattern Destructuring in Closures):** `|(_, value)|` ignores the label tuple element cleanly.
+### `render_bar_chart` (Lines 34–61)
+- **Purity:** Function `render_bar_chart` is **PURE** because it computes the maximum value with `fold` and renders an SVG string solely from `items`.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `items: &[(String, f64)]` immutably; returns an owned `String`.
+- **Lifetime:** Slice borrow ends on return.
+- **Concepts:** Week 9 (`iter`, `map`, `fold`, `collect`), Week 1 (Immutability — `fold` replaces a `mut max` loop); Rust Book Ch. 13.2.
+- **Pseudocode:**
+  ```text
+  FUNCTION render_bar_chart(BORROW items) -> String:
+    IF items is empty -> RETURN "<p class='muted'>No indicator data.</p>"
+    max_val = items.iter().map((_, v) => v).fold(0.0, max).max(EPSILON)
+    rows = items.iter().map((label, v) =>
+      width = clamp(round((v / max_val) * 240.0), 1.0, 240.0)
+      RETURN "<div class='bar-row'>" + html_escape(label) + SVG_RECT(width) + format(v) + "</div>"
+    ).collect()
+    RETURN "<div class='bar-chart'>" + rows + "</div>"
+  ```
 
-### Lines 63–117 — Typed Row Renderers
-- `render_aggregate_row(&IndicatorAggregate)` (lines 64–73)
-- `render_plugin_usage_row(&PluginUsage)` (lines 76–85)
-- `render_plot_indicator_row(&PlotIndicatorRow)` (lines 88–96)
-- `render_comparison_row(&ComparisonRecord)` (lines 99–111)
-- `render_explorer_row(&(String, String, String, String))` (lines 114–117)
-- **What they do:** Each converts one domain struct into a slice of cell strings and delegates to `render_table_row`, guaranteeing consistent HTML escaping across all 5 report tables.
-- **Rust & Course Concepts:**
-  - **Week 1 (Modularity & Function Composition):** Each row renderer is a tiny, focused pure function.
-  - **Week 10 (`Option` handling):** `unwrap_or_default()` and `unwrap_or_else(|| "—".to_string())` handle missing units and timestamps lazily (the closure in `unwrap_or_else` only allocates `"—"` when `None`!).
+### `render_aggregate_row` (Lines 64–73)
+- **Purity:** Function `render_aggregate_row` is **PURE** because it converts one `IndicatorAggregate` into 6 strings and delegates to `render_table_row`.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `aggregate: &IndicatorAggregate` immutably; returns an owned `String`.
+- **Lifetime:** Borrow ends on return.
+- **Concepts:** Week 1 (Composition), Week 10 (`Option::unwrap_or_default`).
+- **Pseudocode:**
+  ```text
+  FUNCTION render_aggregate_row(BORROW agg) -> String:
+    RETURN render_table_row([agg.indicator, agg.unit OR "", agg.plots, "{agg.min:.2}", "{agg.mean:.2}", "{agg.max:.2}"])
+  ```
 
-### Lines 119–133 — `pub fn latest_comparison_summary(comparison: Option<&ComparisonRecord>) -> String`
-- **What it does:** Formats the one-line summary for the top summary card, or `"no comparison yet"` when `None`.
-- **Rust & Course Concepts:**
-  - **Week 10 (`Option::map` + `Option::unwrap_or_else`) / Rust Book Ch. 6.1:** Pure functional branching without `if comparison.is_some()`.
+### `render_plugin_usage_row` (Lines 76–85)
+- **Purity:** Function `render_plugin_usage_row` is **PURE** because it formats one `PluginUsage` into 3 escaped cells.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `plugin: &PluginUsage` immutably; returns an owned `String`.
+- **Lifetime:** Borrow ends on return.
+- **Concepts:** Week 10 (`Option::unwrap_or_else` — lazy fallback `"—"` only allocates on `None`).
+- **Pseudocode:**
+  ```text
+  FUNCTION render_plugin_usage_row(BORROW plugin) -> String:
+    RETURN render_table_row([plugin.plugin_id, plugin.images, plugin.last_run_at OR "—"])
+  ```
 
-### Lines 135–138 — `fn render_rows<T>(items: &[T], render: impl Fn(&T) -> String) -> String`
-- **What it does:** Generic higher-order helper that renders any slice `&[T]` using any row-rendering function `render` and joins the HTML rows into one `String`.
-- **Rust & Course Concepts:**
-  - **Week 9 (Higher-Order Functions & `Fn` Trait) / Rust Book Ch. 13.1:** Accepts a function/closure parameter via `impl Fn(&T) -> String`.
-  - **Week 11 (Generics & Trait Bounds) / Rust Book Ch. 10.1 & 10.2:** Works for all 5 row types (`IndicatorAggregate`, `PlotIndicatorRow`, `PluginUsage`, `ComparisonRecord`, and explorer tuples) without writing the `.iter().map(...).collect()` boilerplate 5 times!
+### `render_plot_indicator_row` (Lines 88–96)
+- **Purity:** Function `render_plot_indicator_row` is **PURE** because it formats one `PlotIndicatorRow` (calling pure `row.display()`) into 5 escaped cells.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `row: &PlotIndicatorRow` immutably; returns an owned `String`.
+- **Lifetime:** Borrow ends on return.
+- **Concepts:** Week 1 (Pure Composition).
+- **Pseudocode:**
+  ```text
+  FUNCTION render_plot_indicator_row(BORROW row) -> String:
+    RETURN render_table_row([row.plot, row.plugin, row.indicator, row.display(), row.created_at])
+  ```
 
-### Lines 140–217 — `pub fn render_report_html(...) -> String`
-- **What it does:** Composes the bar chart, summary cards, and all 5 tables into a self-contained printable HTML5 document with inline CSS and zero external assets or JavaScript.
-- **Rust & Course Concepts:**
-  - **Week 1 (Pure Function):** Takes `generated_at: &str` as an explicit input so the HTML is 100% deterministic.
-  - **Week 7 (Borrowing):** Every input is borrowed (`&str`, `&ProjectDashboard`, `&[...]`), never taking ownership.
+### `render_comparison_row` (Lines 99–111)
+- **Purity:** Function `render_comparison_row` is **PURE** because it formats one `ComparisonRecord` using pure `format_signed_delta` and `render_table_row`.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `comparison: &ComparisonRecord` immutably; returns an owned `String`.
+- **Lifetime:** Borrow ends on return.
+- **Concepts:** Week 1 (Pure Composition).
+- **Pseudocode:**
+  ```text
+  FUNCTION render_comparison_row(BORROW cmp) -> String:
+    RETURN render_table_row([
+      "{cmp.before_date} → {cmp.after_date}",
+      "{cmp.interval_days} d",
+      "{cmp.before_value:.2} → {cmp.after_value:.2}",
+      format_signed_delta(cmp.delta),
+      cmp.magnitude_level,
+      cmp.metric
+    ])
+  ```
 
-### Lines 219–245 — `pub fn report_payload(...) -> Value`
-- **What it does:** Produces a JSON mirror of the report data for automated pipelines, using `.iter().map(...).collect::<Vec<_>>()` on `plot_indicators`.
-- **Rust & Course Concepts:**
-  - **Week 9 (`iter`, `map`, `collect`)** & **Week 1 (Pure Function)**.
+### `render_explorer_row` (Lines 114–117)
+- **Purity:** Function `render_explorer_row` is **PURE** because it destructures one 4-tuple and delegates to `render_table_row`.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `row: &(String, String, String, String)` immutably; returns an owned `String`.
+- **Lifetime:** Borrow ends on return.
+- **Concepts:** Week 7 (Tuple Destructuring & Borrowing).
+- **Pseudocode:**
+  ```text
+  FUNCTION render_explorer_row(BORROW (image, plugin, metric, value)) -> String:
+    RETURN render_table_row([image, plugin, metric, value])
+  ```
 
-### Lines 247–318 — `#[cfg(test)] mod tests`
-- **What it does:** 5 pure unit tests checking HTML escaping, table-row cell escaping, SVG bar chart rendering, signed comparison deltas, and missing-comparison summary fallback.
+### `latest_comparison_summary` (Lines 121–133)
+- **Purity:** Function `latest_comparison_summary` is **PURE** because it maps `Option<&ComparisonRecord>` to an escaped summary string or `"no comparison yet"`.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Takes `Option<&ComparisonRecord>` (borrowed reference inside `Option`); returns an owned `String`.
+- **Lifetime:** Inner `&ComparisonRecord` borrow ends on return.
+- **Concepts:** Week 10 (`Option::map`, `Option::unwrap_or_else`); Rust Book Ch. 6.1.
+- **Pseudocode:**
+  ```text
+  FUNCTION latest_comparison_summary(BORROW maybe_cmp) -> String:
+    IF maybe_cmp is Some(cmp):
+      RETURN "{escape(cmp.before_date)} → {escape(cmp.after_date)} ({format_signed_delta(cmp.delta)} pp, {escape(cmp.magnitude_level)})"
+    ELSE:
+      RETURN "no comparison yet"
+  ```
+
+### `render_rows` (Lines 136–138)
+- **Purity:** Function `render_rows` is **PURE** whenever the passed `render` function is pure (which all 5 row renderers here are).
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `items: &[T]` immutably; passes `&T` to `render`; returns an owned `String`.
+- **Lifetime:** Slice borrow `&[T]` ends on return.
+- **Concepts:** Week 9 (Higher-Order Functions, `Fn` trait), Week 11 (Generics `<T>` & `impl Fn(&T) -> String`); Rust Book Ch. 10.1, Ch. 10.2, Ch. 13.1.
+- **Pseudocode:**
+  ```text
+  FUNCTION render_rows<T>(BORROW items: List<T>, render_fn: (BORROW T) -> String) -> String:
+    RETURN items.iter().map(render_fn).collect_into_string()
+  ```
+
+### `render_report_html` (Lines 141–217)
+- **Purity:** Function `render_report_html` is **PURE** because every input (including `generated_at: &str`) is passed in explicitly; it only composes pure renderers into an HTML string.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows all 6 parameters immutably (`&str`, `&ProjectDashboard`, slices); returns one owned `String`.
+- **Lifetime:** All borrows end on return.
+- **Concepts:** Week 1 (Pure Function, Composition), Week 7 (Borrowing), Week 9 (`render_rows`).
+- **Pseudocode:**
+  ```text
+  FUNCTION render_report_html(BORROW project_name, BORROW dashboard, BORROW comparisons, BORROW indicators, BORROW result_rows, BORROW generated_at) -> String:
+    chart_items = dashboard.indicator_aggregates.map(a => (a.indicator, a.mean))
+    RETURN HTML_TEMPLATE(
+      title = html_escape(project_name),
+      chart = render_bar_chart(chart_items),
+      tables = render_rows(...) for all 5 tables,
+      latest = latest_comparison_summary(dashboard.latest_comparison)
+    )
+  ```
+
+### `report_payload` (Lines 221–245)
+- **Purity:** Function `report_payload` is **PURE** because it builds a JSON `Value` solely from its borrowed arguments.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows all 4 arguments immutably; returns an owned `serde_json::Value`.
+- **Lifetime:** All borrows end on return.
+- **Concepts:** Week 9 (`iter`, `map`, `collect`), Week 1 (Pure Function).
+- **Pseudocode:**
+  ```text
+  FUNCTION report_payload(BORROW project_name, BORROW dashboard, BORROW comparisons, BORROW plot_indicators) -> JsonValue:
+    RETURN {
+      project: project_name,
+      dashboard: dashboard,
+      comparisons: comparisons,
+      plot_indicators: plot_indicators.iter().map(row => row fields + display: row.display()).collect()
+    }
+  ```

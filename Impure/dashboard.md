@@ -1,34 +1,67 @@
 # Code Explanation: `module_11/dashboard.rs`
 
-**Source file:** `src-tauri/src/modules/module_11/dashboard.rs` (187 lines; logic lines 1–57, integration tests lines 59–187)  
-**Purity:** **Impure (Thin Orchestrator — Read-Only)** — each function follows the 2-step pipeline: **Impure Read (`DashboardRepository`) → Pure Transform (`transform`)**.
+**Source file:** `src-tauri/src/modules/module_11/dashboard.rs` (187 lines; production code lines 1–57, integration tests lines 59–187)  
+**Folder classification:** **Impure (Thin Orchestrator)** — production code is only lines 1–57 (2 thin *read → transform* functions); lines 59–187 are `#[cfg(test)]` integration tests (not compiled into the app).
 
 ---
 
-## Line-by-Line Walkthrough
+## Per-Function Breakdown
 
-### Lines 14–19 — Imports & Re-exports
-- **What it does:** Re-exports `IndicatorAggregate`, `Module11Error`, `PluginResultRow`, `PluginUsage`, and `ProjectDashboard` from `models.rs` so existing callers (`commands/dashboard.rs`) keep importing from `module_11::dashboard::*` without breaking.
-- **Rust Book Ch. 7.4:** Backwards-compatible facade via `pub use`.
+### `build_project_dashboard` (Lines 22–46)
+- **Purity:** Function `build_project_dashboard` is **IMPURE** because it reads live data from SQLite through `DashboardRepository`. The actual assembly (`build_dashboard_from_parts`) is pure, but because this function depends on external database state, the function as a whole is impure.
+- **Side Effects:** Read-only SQLite queries (`plot_totals`, `count_sessions`, `count_images`, `count_geotagged_images`, `count_plugin_results`, `list_indicator_aggregates`, `list_plugin_usage`, `list_comparisons`). Never writes to the DB.
+- **Ownership & Borrowing:** Borrows `conn: &Connection` and `project_id: &str`. Moves the owned `Vec`s (`indicator_aggregates`, `plugins`) straight into `build_dashboard_from_parts` without cloning. `.into_iter().next()` moves the first `ComparisonRecord` out of the 1-element `Vec` into `Option<ComparisonRecord>`.
+- **Lifetime:** `repository`'s `'conn` borrow lives only inside this function; returned `ProjectDashboard` is fully owned.
+- **Concepts:** Week 1 (Functional Core, Imperative Shell), Week 7 (Borrowing & Move Semantics), Week 9 (`into_iter().next()`), Week 10 (`Result` & `?`); Rust Book Ch. 4.1, Ch. 9.2, Ch. 13.2.
+- **Pseudocode:**
+  ```text
+  FUNCTION build_project_dashboard(BORROW conn, BORROW project_id) -> Result<ProjectDashboard, Module11Error>:
+    repo = DashboardRepository::new(conn)
+    // 1. IMPURE READS
+    (plots, area_m2) = repo.plot_totals(project_id)?
+    counts = DashboardCounts {
+      sessions:         repo.count_sessions(project_id)?,
+      images:           repo.count_images(project_id)?,
+      geotagged_images: repo.count_geotagged_images(project_id)?,
+      plots,
+      plugin_results:   repo.count_plugin_results(project_id)?,
+      plot_area_m2:     area_m2
+    }
+    aggregates  = repo.list_indicator_aggregates(project_id)?
+    plugins     = repo.list_plugin_usage(project_id)?
+    latest_cmp  = first_element_or_none(repo.list_comparisons(project_id, 1)?)
+    // 2. PURE ASSEMBLY
+    RETURN Ok(build_dashboard_from_parts(project_id, counts, MOVE aggregates, MOVE plugins, MOVE latest_cmp))
+  ```
 
-### Lines 21–46 — `pub fn build_project_dashboard(conn: &Connection, project_id: &str) -> Result<ProjectDashboard, Module11Error>`
-- **What it does:**
-  1. Wraps the borrowed `conn` in `DashboardRepository::new(conn)`.
-  2. Reads all scalar counts + `plot_totals` into an immutable `DashboardCounts` struct.
-  3. Reads `indicator_aggregates`, `plugins`, and the latest `ComparisonRecord` (`.list_comparisons(project_id, 1)?.into_iter().next()`).
-  4. Hands everything to the pure `build_dashboard_from_parts(...)` and returns `Ok(...)`.
-- **Rust & Course Concepts:**
-  - **Week 1 (Functional Core, Imperative Shell):** Zero SQL, zero math (`area / 10_000.0`), and zero `mut` variables live in this function — it only composes repository reads with a pure assembler.
-  - **Week 7 (Ownership & Borrowing):** `conn` is borrowed (`&Connection`), while the `Vec`s returned by the repository are *moved* straight into `build_dashboard_from_parts` without cloning.
-  - **Week 9 (Iterators — `into_iter().next()`):** Consumes the 1-element `Vec<ComparisonRecord>` and moves its first element into `Option<ComparisonRecord>` without cloning!
-  - **Week 10 (`Result` & `?`):** Any database or plot error short-circuits cleanly via `?`.
+### `list_plugin_results` (Lines 50–57)
+- **Purity:** Function `list_plugin_results` is **IMPURE** because it reads `plugin_image_result` rows from SQLite before passing them to the pure `flatten_plugin_runs`.
+- **Side Effects:** Read-only SQLite query (`list_raw_plugin_runs`).
+- **Ownership & Borrowing:** Borrows `conn: &Connection` and `project_id: &str`; `limit: usize` is `Copy`; borrows `&runs` into `flatten_plugin_runs`; returns owned `Result<Vec<PluginResultRow>, Module11Error>`.
+- **Lifetime:** `conn` and `project_id` borrows end on return; `runs` is dropped after `flatten_plugin_runs` finishes.
+- **Concepts:** Week 1 (Read → Transform separation), Week 7 (Borrowing), Week 10 (`Result` & `?`).
+- **Pseudocode:**
+  ```text
+  FUNCTION list_plugin_results(BORROW conn, BORROW project_id, limit) -> Result<List<PluginResultRow>, Module11Error>:
+    runs = DashboardRepository::new(conn).list_raw_plugin_runs(project_id, limit)?   // IMPURE READ
+    RETURN Ok(flatten_plugin_runs(BORROW runs))                                      // PURE TRANSFORM
+  ```
 
-### Lines 48–57 — `pub fn list_plugin_results(conn: &Connection, project_id: &str, limit: usize) -> Result<Vec<PluginResultRow>, Module11Error>`
-- **What it does:**
-  1. Calls `DashboardRepository::new(conn).list_raw_plugin_runs(project_id, limit)?` (impure read).
-  2. Calls `flatten_plugin_runs(&runs)` (pure JSON parsing + flattening) and returns `Ok(...)`.
-- **Rust & Course Concepts:**
-  - **Week 1 (Separation of Concerns):** Previously 54 lines mixing SQL and a nested mutable `for` loop; now 2 lines clearly separating I/O from pure data transformation.
+---
 
-### Lines 59–187 — `#[cfg(test)] mod tests`
-- **What it does:** End-to-end integration tests against an in-memory SQLite database (`Connection::open_in_memory()`) verifying `build_project_dashboard` totals/aggregates and `list_plugin_results` flattening with units.
+## Test-Only Code (`#[cfg(test)]`, Lines 59–187 — Excluded from Production Binary)
+
+### `tests::memory_db` (Lines 65–146)
+- **Purity:** Function `memory_db` is **IMPURE** (test fixture) because it opens an in-memory SQLite database and executes `CREATE TABLE` and `INSERT` statements to seed dummy rows for integration tests. **It cannot be pure** because mutating database tables is inherently a side effect.
+- **Side Effects:** Creates and mutates an isolated in-memory SQLite `Connection` (disappears when dropped at the end of each test).
+- **Ownership & Borrowing:** Returns an owned `Connection` moved to each test function.
+- **Lifetime:** N/A (returns owned `Connection`).
+- **Pseudocode:**
+  ```text
+  TEST_HELPER memory_db() -> Connection:   // IMPURE (test-only in-memory DB)
+    conn = open_in_memory_sqlite()
+    run schema migrations (Module 1, 9, 10, plugin_manager)
+    INSERT 1 project ('p1'), 1 session ('s1'), 1 geotagged image ('img1'),
+           1 plot ('Plot A'), 2 indicators, 1 plugin result
+    RETURN MOVE conn
+  ```
