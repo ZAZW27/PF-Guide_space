@@ -13,9 +13,13 @@
 - **Lifetime:** `context: &'static str` lives for the entire program duration (baked into the binary, zero heap allocation).
 - **Concepts:** Week 10 (`enum`, `Result`, `?`); Rust Book Ch. 6.1, Ch. 9.2, Ch. 10.3 (`'static`).
 
-### Structs: `IndicatorAggregate` (Lines 42–51), `PluginUsage` (Lines 54–60), `ProjectDashboard` (Lines 63–76), `PluginResultRow` (Lines 94–105), `RawPluginRun` (Lines 108–115), `PlotIndicatorRow` (Lines 118–127)
+### Structs: `IndicatorAggregate`, `PluginUsage`, `SessionStat`, `ProjectDashboard`, `PluginResultRow`, `RawPluginRun`, `PlotIndicatorRow`, `ExportMetricRow`
 - **What they are:** Immutable domain records. Fields use owned types (`String`, `Vec`, `Option<String>`, `Option<f64>`) so they can live independently after a SQLite query finishes.
-- **Ownership & Lifetimes:** Zero borrowed references inside these structs → no lifetime parameter needed; each struct owns its heap data.
+  - `SessionStat`: per-session image & GPS counts (`session_id`, `session_name`, `images`, `geotagged_images`, `date_start`) for session statistics charts.
+  - `ProjectDashboard`: now also carries `session_stats: Vec<SessionStat>`, `plot_indicators: Vec<PlotIndicatorRow>`, and `comparisons: Vec<ComparisonRecord>` (with `#[serde(default)]`) so the frontend can render plot comparisons, session charts, and temporal summaries without extra commands.
+  - `RawPluginRun` & `PlotIndicatorRow`: include `execution_id: Option<String>` so CSV exports can group metrics from the same plugin execution. `PlotIndicatorRow` also derives `Serialize`/`Deserialize` (`camelCase`).
+  - `ExportMetricRow`: unified CSV row combining both plot indicators and image plugin runs, tagged with a 1-based `execution_no: usize`.
+- **Ownership & Lifetimes:** Zero borrowed references inside these structs -> no lifetime parameter needed; each struct owns its heap data.
 - **Concepts:** Week 7 (Immutability, Ownership, Data Types); Week 10 (`Option<T>`); Rust Book Ch. 4.1, Ch. 5.1, Ch. 6.1.
 
 ### `struct DashboardCounts` (Lines 83–91)

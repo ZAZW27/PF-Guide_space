@@ -128,3 +128,30 @@
   FUNCTION build_export_filename(BORROW stem, BORROW stamp, BORROW extension) -> String:
     RETURN "{stem}_{stamp}.{extension}"
   ```
+
+
+---
+
+## Added Pure Functions (Unified CSV Grouping by `execution_no`)
+
+### `group_plugin_results_for_csv`
+- **Purity:** Function `group_plugin_results_for_csv` is **PURE** because given the same `plot_rows` and `image_runs`, it deterministically groups rows by execution key (preferring `execution_id`, falling back to `(source, target, plugin, created_at)`), orders groups chronologically, and assigns 1-based `execution_no` (`1, 1, 1...`, `2, 2...`).
+- **Side Effects:** None (all intermediate `BTreeMap`/`Vec` state is strictly local).
+- **Ownership & Borrowing:** Borrows `plot_rows: &[PlotIndicatorRow]` and `image_runs: &[RawPluginRun]`; returns an owned `Vec<ExportMetricRow>`.
+- **Concepts:** Week 9 (Iterators, `flat_map`, `enumerate`, `collect`), Week 10 (`Option::as_deref`).
+- **Pseudocode:**
+  ```text
+  FUNCTION group_plugin_results_for_csv(BORROW plot_rows, BORROW image_runs) -> Vec<ExportMetricRow>:
+    COLLECT all plot rows (source = "plot") and flattened image metrics (source = "image")
+    GROUP rows by execution_id (or fallback key) in a local BTreeMap
+    SORT groups chronologically by earliest created_at
+    ASSIGN 1-based execution_no to every row in each group
+    RETURN flattened Vec<ExportMetricRow>
+  ```
+
+### `format_export_csv_row` & `format_export_csv`
+- **Purity:** Both functions are **PURE** because they only escape CSV cells (`csv_cell`) and concatenate lines using `std::iter::once(PLOT_INDICATOR_CSV_HEADER).chain(...).collect()`.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `&ExportMetricRow` / `&[ExportMetricRow]`; returns owned `String`.
+- **CSV Header:** `execution_no,source,target,plugin,indicator,unit,value,text_value,created_at`
+- **Concepts:** Week 1 (Pure Function Composition), Week 9 (`std::iter::once`, `chain`, `map`, `collect`).

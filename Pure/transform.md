@@ -167,3 +167,55 @@
       latest_comparison: MOVE latest_cmp
     }
   ```
+
+
+---
+
+## Added Pure Functions (Unified Plugin Metrics & Dashboard Details)
+
+### `plot_indicator_to_result_row`
+- **Purity:** Function `plot_indicator_to_result_row` is **PURE** because it maps one borrowed `PlotIndicatorRow` to one `PluginResultRow` deterministically with zero side effects.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `row: &PlotIndicatorRow` immutably; constructs and returns an owned `PluginResultRow` with `image_id = format!("plot:{}", row.plot)`.
+- **Concepts:** Week 1 (Pure Function), Week 7 (Immutable Borrowing), Week 9 (Iterator `map` adapter).
+- **Pseudocode:**
+  ```text
+  FUNCTION plot_indicator_to_result_row(BORROW row: PlotIndicatorRow) -> PluginResultRow:
+    RETURN PluginResultRow {
+      image_id: "plot:" + row.plot,
+      file_path: "Plot: " + row.plot,
+      plugin_id: CLONE(row.plugin),
+      metric: CLONE(row.indicator),
+      unit: CLONE(row.unit),
+      value: row.value,
+      text_value: CLONE(row.text_value),
+      created_at: CLONE(row.created_at)
+    }
+  ```
+
+### `merge_plugin_usage`
+- **Purity:** Function `merge_plugin_usage` is **PURE** because it folds two immutable slices (`image_usage`, `plot_usage`) into a deterministic `BTreeMap`-sorted `Vec<PluginUsage>`.
+- **Side Effects:** None (mutates only a local `BTreeMap` owned inside the function).
+- **Ownership & Borrowing:** Borrows `&[PluginUsage]` twice; returns a newly owned `Vec<PluginUsage>`.
+- **Concepts:** Week 9 (Iterator chaining, accumulation), Week 10 (`Option` max timestamp selection).
+- **Pseudocode:**
+  ```text
+  FUNCTION merge_plugin_usage(BORROW image_usage, BORROW plot_usage) -> Vec<PluginUsage>:
+    CREATE local map: BTreeMap<plugin_id, (count, latest_timestamp)>
+    FOR entry IN CHAIN(image_usage, plot_usage):
+      ADD entry.images TO map[entry.plugin_id].count
+      KEEP max(map[entry.plugin_id].latest_timestamp, entry.last_run_at)
+    RETURN map.into_iter().map(PluginUsage).collect()
+  ```
+
+### `merge_plugin_result_rows`
+- **Purity:** Function `merge_plugin_result_rows` is **PURE** because it combines two owned vectors, sorts deterministically by `(created_at DESC, plugin_id ASC, metric ASC)`, and truncates to `clamp_result_limit(limit)`.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Moves `image_rows` and `plot_rows` in by value (zero cloning of row strings); returns the merged `Vec<PluginResultRow>`.
+- **Concepts:** Week 7 (Move semantics), Week 9 (`into_iter().chain().collect()`).
+
+### `with_dashboard_details`
+- **Purity:** Function `with_dashboard_details` is **PURE** because it uses Rust struct update syntax (`..dashboard`) to attach `session_stats`, `plot_indicators`, and `comparisons` without mutating any external state.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Moves `dashboard` and the three `Vec`s in by value and returns the enriched `ProjectDashboard` (zero copying).
+- **Concepts:** Week 1 (Immutability / functional update), Week 7 (Move semantics, struct update syntax).

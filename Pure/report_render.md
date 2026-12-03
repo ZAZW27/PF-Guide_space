@@ -180,3 +180,34 @@
       plot_indicators: plot_indicators.iter().map(row => row fields + display: row.display()).collect()
     }
   ```
+
+
+---
+
+## Added Pure Functions (Inline SVG Plot Map & Indonesian Report)
+
+### `extract_polygon_rings`
+- **Purity:** Function `extract_polygon_rings` is **PURE** because it parses GeoJSON `Polygon` / `MultiPolygon` exterior rings from a borrowed `serde_json::Value` into `Vec<Ring>` (`type Ring = Vec<(f64, f64)>`) with zero I/O.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `geometry: &Value`; returns owned `Vec<Ring>`.
+- **Concepts:** Week 9 (`filter_map`, `filter`, `flatten`, `collect`), Week 10 (`match` on GeoJSON `"type"`).
+
+### `render_plots_map_svg`
+- **Purity:** Function `render_plots_map_svg` is **PURE** because it computes the bounding box with `fold`, projects `(lon, lat)` coordinates into a normalized `640x240` SVG viewport, and renders escaped `<polygon>` + `<text>` labels without external tiles or JS.
+- **Side Effects:** None.
+- **Ownership & Borrowing:** Borrows `plots: &[PlotRecord]`; returns an owned SVG `String` (or Indonesian empty-state `<p>` when no valid rings exist).
+- **Concepts:** Week 9 (Closures `project`, `fold` for bounding box, `enumerate`, `map`, `collect`), Week 1 (Pure rendering).
+- **Pseudocode:**
+  ```text
+  FUNCTION render_plots_map_svg(BORROW plots: &[PlotRecord]) -> String:
+    EXTRACT valid polygon rings for each plot
+    IF empty: RETURN "<p>Belum ada batas plot untuk dipetakan.</p>"
+    COMPUTE (min_lon, max_lon, min_lat, max_lat) via fold()
+    DEFINE pure closure project(lon, lat) -> (svg_x, svg_y)
+    MAP each plot to SVG <polygon> + centroid <text> with html_escape(plot.name)
+    RETURN "<svg viewBox='0 0 640 240'>...</svg>"
+  ```
+
+### `render_report_html` (Updated)
+- Now accepts `plots: &[PlotRecord]` alongside `dashboard`, `comparisons`, `plot_indicators`, `result_rows`, and `generated_at`.
+- Renders the full report in **Indonesian** (`lang="id"`, zero em dashes) with an inline **Peta batas plot** SVG section before **Agregat indikator**.

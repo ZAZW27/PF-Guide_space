@@ -63,3 +63,17 @@
     INSERT project ('p1', 'Demo & <Test>'), 1 session, 1 image, 1 plot, 1 indicator
     RETURN MOVE conn
   ```
+
+
+---
+
+## Added Preview Renderer, Custom-Path Writer & Plot Map Integration
+
+### `render_report_string`
+- **Purity:** **IMPURE (DB reads + UTC clock)** — returns the rendered Indonesian HTML report as `Result<String, String>` without writing to disk (used by the live `<iframe>` preview in `Pratinjau ekspor`).
+
+### `write_report_to`
+- **Purity:** **IMPURE (DB reads + UTC clock + filesystem write)** — accepts `output_path: Option<&Path>` so the report can be written to either a user-chosen Save-As path (`write_text_file`) or a timestamped file in Downloads (`write_timestamped_file`). Original `write_report` delegates here with `None`.
+
+### `build_report_html` (Updated)
+- Now also loads `plots = repository.list_plots(project_id)?` and passes `&plots` into pure `render_report_html`, embedding the inline SVG **Peta batas plot** inside the generated HTML report.

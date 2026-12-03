@@ -65,3 +65,18 @@
            1 plot ('Plot A'), 2 indicators, 1 plugin result
     RETURN MOVE conn
   ```
+
+
+---
+
+## Updates to Impure Pipelines
+
+### `build_project_dashboard` (Updated)
+- **Purity:** **IMPURE (DB reads)** — thin *read -> pure transform* pipeline.
+- **What changed:**
+  - Sums both `count_plugin_results` (image runs) and `count_plot_plugin_runs` (plot/AOI runs) into `plugin_results`.
+  - Combines image and plot plugin usage via pure `merge_plugin_usage`.
+  - Loads up to 50 temporal comparisons (`list_comparisons(project_id, 50)`), per-session stats (`list_session_stats`), and per-plot indicators (`list_plot_indicator_rows`), then attaches them via pure `with_dashboard_details`.
+
+### `list_plugin_results` (Updated)
+- **Purity:** **IMPURE (DB reads)** — fetches both `list_raw_plugin_runs` and `list_plot_indicator_rows`, transforms each via pure `flatten_plugin_runs` / `plot_indicator_to_result_row`, and merges + sorts them via pure `merge_plugin_result_rows`.

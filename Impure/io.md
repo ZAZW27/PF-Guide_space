@@ -50,3 +50,14 @@
     write_file(path, content) OR RETURN Err(Io("cannot write export file"))
     RETURN Ok(path)
   ```
+
+
+---
+
+## Added Impure File Writer (Custom Save-As Path)
+
+### `write_text_file`
+- **Purity:** **IMPURE (Filesystem I/O)** — creates parent directories if needed (`fs::create_dir_all`) and writes UTF-8 text to an arbitrary user-chosen `path: &Path`, returning `Result<PathBuf, Module11Error>`.
+- **Side Effects:** Creates directories and writes a file on disk.
+- **Ownership & Borrowing:** Borrows `path: &Path` and `content: &str`; returns owned `PathBuf` on success.
+- **Reuse:** `write_timestamped_file` now delegates directly to `write_text_file`, keeping all file-write error handling in one place.

@@ -60,3 +60,16 @@
   FUNCTION write_dashboard_json(BORROW conn, BORROW project_id, BORROW dir) -> Result<PathBuf, String>:
     RETURN export_dashboard_json(conn, project_id, dir).map_err(to_string)
   ```
+
+
+---
+
+## Added Preview Renderers & Custom-Path Writers
+
+### `render_plot_indicators_csv`, `render_plots_geojson`, `render_dashboard_json`
+- **Purity:** **IMPURE (DB read + clock for JSON)** — return formatted `Result<String, String>` without touching disk, powering the frontend `Pratinjau ekspor` modal.
+- **Pure delegation:** `render_plot_indicators_csv` reads both `list_plot_indicator_rows` and `list_raw_plugin_runs`, then delegates 100% of grouping & CSV formatting to pure `group_plugin_results_for_csv` + `format_export_csv`.
+
+### `write_plot_indicators_csv_to`, `write_plots_geojson_to`, `write_dashboard_json_to`
+- **Purity:** **IMPURE (DB read + filesystem write)** — accept `output_path: Option<&Path>`. When `Some(path)` (from native Save As dialog), delegates to `io::write_text_file`; when `None` (quick Download), delegates to `io::write_timestamped_file` inside the target directory (OS Downloads folder).
+- **Compatibility:** Original `write_plot_indicators_csv`, `write_plots_geojson`, and `write_dashboard_json` remain intact as thin wrappers passing `None`.

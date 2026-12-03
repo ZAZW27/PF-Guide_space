@@ -226,3 +226,19 @@
   FUNCTION list_comparisons(BORROW self, BORROW project_id, limit) -> Result<List<ComparisonRecord>, Module11Error>:
     RETURN Ok(module_10::comparisons::list_comparisons(self.conn, Some(project_id), limit)?)
   ```
+
+
+---
+
+## Added Impure Queries & Row Mapper
+
+### `FromRow for SessionStat` (Pure mapper inside repository)
+- **Purity:** **PURE** mapper converting one borrowed SQLite `Row<'_>` into an owned `SessionStat` (`session_id`, `session_name`, `images`, `geotagged_images`, `date_start`).
+- **Concepts:** Week 11 (Traits — `FromRow`).
+
+### `count_plot_plugin_runs`, `list_plot_plugin_usage`, `list_session_stats`
+- **Purity:** **IMPURE (DB reads)** — execute read-only SQLite queries against `plot_indicator`, `plot`, `session`, and `image` via `self.query_count` / `self.query_all`.
+- **Why added:**
+  - `count_plot_plugin_runs` & `list_plot_plugin_usage`: include Module 9 plot/AOI plugin executions alongside image runs in dashboard counts and charts.
+  - `list_session_stats`: provides per-session image and GPS coordinate counts for the `Citra per sesi` stacked bar chart.
+- **Note:** `RAW_PLUGIN_RUNS_SQL` and `PLOT_INDICATOR_ROWS_SQL` also now select `execution_id` for CSV `execution_no` grouping.
